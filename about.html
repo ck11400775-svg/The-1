@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="utf-8">
+  <title>CoffeeStory v0.2.1 (Debug Enabled)</title>
+  <style>
+    body { margin: 0; font-family: Arial; background: #e9dfcf; }
+    header { background: #5a3b2a; color: #fff; padding: 10px; display: flex; justify-content: space-between; }
+    #main { display: grid; grid-template-columns: 220px 1fr 220px; gap: 10px; padding: 10px; }
+    .p { background: #fff; border-radius: 8px; padding: 10px; }
+    button, input, select { margin: 4px; padding: 6px; }
+    #toast { position: fixed; right: 15px; top: 15px; z-index: 1000; }
+    .t { background: #333; color: #fff; padding: 8px; border-radius: 6px; margin: 6px; }
+    #modal { display: none; position: fixed; inset: 0; background: #0006; z-index: 900; }
+    #box { background: #fff; width: 420px; margin: 80px auto; padding: 15px; border-radius: 8px; }
+
+    /* === Debug Console 樣式 === */
+    #debug-console {
+      display: none;
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      width: 100%;
+      height: 180px;
+      background: rgba(0, 0, 0, 0.88);
+      color: #00ff66;
+      font-family: monospace;
+      box-sizing: border-box;
+      padding: 10px;
+      z-index: 9999;
+      border-top: 2px solid #00ff66;
+    }
+    #debug-log {
+      height: 130px;
+      overflow-y: auto;
+      font-size: 13px;
+      line-height: 1.4;
+    }
+    #debug-input {
+      width: 100%;
+      background: #111;
+      color: #00ff66;
+      border: 1px solid #00ff66;
+      padding: 4px 8px;
+      font-family: monospace;
+      box-sizing: border-box;
+      outline: none;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <b>Coffee Story v0.2.1</b>
+  <span id="day"></span>
+</header>
+
+<div id="toast"></div>
+
+<div id="main">
+  <!-- 左側邊欄：屬性面板 -->
+  <div class="p">
+    <div>LV:<span id="lv"></span></div>
+    <div>EP:<span id="ep"></span></div>
+    <div>活力:<span id="en"></span></div>
+    <div>LT:<span id="lt"></span></div>
+  </div>
+
+  <!-- 中央面板：製作與操作 -->
+  <div class="p">
+    豆子
+    <select id="bean">
+      <option>D</option>
+      <option>E</option>
+      <option>F</option>
+    </select><br>
+    售價 <input id="price" type="number" value="35" readonly><br>
+    <button onclick="brew()">製作咖啡</button>
+    <button onclick="openShop()">商店</button>
+    <button onclick="nextDay()">結束今天</button>
+    <div id="log"></div>
+  </div>
+
+  <!-- 右側邊欄：庫存面板 -->
+  <div class="p">
+    ☕D:<span id="d"></span>g<br>
+    ☕E:<span id="e"></span>g<br>
+    ☕F:<span id="f"></span>g<br>
+    🥤杯:<span id="c"></span>
+  </div>
+</div>
+
+<!-- Modal 彈窗 -->
+<div id="modal">
+  <div id="box">
+    <h3>商店</h3>
+    <button onclick="buy('D')">D豆1kg 2000</button><br>
+    <button onclick="buy('E')">E豆1kg 1500</button><br>
+    <button onclick="buy('F')">F豆1kg 1000</button><br>
+    <button onclick="buy('C')">外帶杯100個 150</button>
+    <hr>
+    <button onclick="modal.style.display='none'">關閉</button>
+  </div>
+</div>
+
+<!-- Debug Console UI -->
+<div id="debug-console">
+  <div id="debug-log">>> Debug Console Ready. Press ~ to toggle. Type "help" for commands.</div>
+  <input type="text" id="debug-input" placeholder="Enter command..." />
+</div>
+
+<script>
+// === 遊戲核心邏輯 ===
+let g = { day: 1, lv: 0, ep: 0, en: 30, lt: 10000, D: 1000, E: 0, F: 0, c: 100, price: 35 };
+
+const toastDiv = document.getElementById('toast');
+
+function toast(s) {
+  let x = document.createElement('div');
+  x.className = 't';
+  x.innerText = s;
+  toastDiv.appendChild(x);
+  setTimeout(() => x.remove(), 5000);
+}
+
+function ui() {
+  day.textContent = 'Day ' + g.day;
+  lv.textContent = g.lv;
+  ep.textContent = g.ep;
+  en.textContent = g.en;
+  lt.textContent = g.lt;
+  d.textContent = g.D;
+  e.textContent = g.E;
+  f.textContent = g.F;
+  c.textContent = g.c;
+  price.value = g.price;
+}
+
+bean.onchange = () => {};
+
+function brew() {
+  let b = bean.value;
+  if (g.en < 1) return toast('活力不足');
+  if (g.c < 1) return toast('外帶杯不足');
+  if (g[b] < 15) return toast(b + '豆不足');
+  
+  g[b] -= 15;
+  g.c--;
+  g.en--;
+  g.lt += g.price;
+  g.ep += 10;
+  log.innerText = '使用' + b + '豆完成一杯';
+
+  let old = g.lv;
+  if (g.ep >= 100) g.lv = 1;
+  if (g.ep >= 300) g.lv = 2;
+  if (g.lv >= 2) {
+    price.readOnly = false;
+    price.min = 30;
+    price.max = 40;
+  }
+  g.price = +price.value;
+  
+  if (g.lv != old) levelUp(old, g.lv);
+  ui();
+}
+
+function levelUp(a, b) {
+  modal.style.display = 'block';
+  box.style.display = 'block';
+  box.innerHTML = '<h2>🎉 LV UP!</h2><p>LV ' + a + ' → ' + b + '</p>' + 
+                  (b == 2 ? '<p>解鎖：小杯售價30~40LT</p>' : '') + 
+                  '<button onclick="modal.style.display=\'none\'">確定</button>';
+}
+
+price.onchange = () => {
+  let v = +price.value;
+  if (g.lv < 2) {
+    g.price = 35;
+    price.value = 35;
+    return;
+  }
+  if (v < 30) v = 30;
+  if (v > 40) v = 40;
+  g.price = v;
+  price.value = v;
+};
+
+function openShop() {
+  modal.style.display = 'block';
+  box.style.display = 'block';
+  box.innerHTML = `<h3>商店</h3>
+    <button onclick="buy('D')">D豆1kg 2000</button><br>
+    <button onclick="buy('E')">E豆1kg 1500</button><br>
+    <button onclick="buy('F')">F豆1kg 1000</button><br>
+    <button onclick="buy('C')">外帶杯100個 150</button>
+    <hr>
+    <button onclick="modal.style.display='none'">關閉</button>`;
+}
+
+function buy(x) {
+  if (x == 'D' && g.lt >= 2000) { g.lt -= 2000; g.D += 1000; }
+  else if (x == 'E' && g.lt >= 1500) { g.lt -= 1500; g.E += 1000; }
+  else if (x == 'F' && g.lt >= 1000) { g.lt -= 1000; g.F += 1000; }
+  else if (x == 'C' && g.lt >= 150) { g.lt -= 150; g.c += 100; }
+  else { return toast('金幣不足'); }
+  
+  ui();
+  toast('購買成功');
+}
+
+function nextDay() {
+  g.day++;
+  g.en = 30;
+  ui();
+  toast('Day ' + g.day);
+}
+
+// 初始化 UI
+ui();
+
+// === Debug Console 邏輯 ===
+
+// 控制 Console 開關 (按 ~ 鍵)
+window.addEventListener('keydown', (e) => {
+  if (e.key === '`' || e.key === '~') {
+    e.preventDefault();
+    const consoleEl = document.getElementById('debug-console');
+    const isHidden = consoleEl.style.display === 'none' || consoleEl.style.display === '';
+    
+    consoleEl.style.display = isHidden ? 'block' : 'none';
+    if (isHidden) {
+      document.getElementById('debug-input').focus();
+    }
+  }
+});
+
+// 指令輸入監聽
+document.getElementById('debug-input').addEventListener('keydown', function(e) {
+  if (e.key === 'Enter') {
+    const input = this.value.trim();
+    if (!input) return;
+    
+    logCmd(`> ${input}`);
+    processCommand(input);
+    this.value = '';
+  }
+});
+
+function logCmd(msg) {
+  const log = document.getElementById('debug-log');
+  log.innerHTML += `<div>${msg}</div>`;
+  log.scrollTop = log.scrollHeight;
+}
+
+// 指令處理機制
+function processCommand(cmdStr) {
+  const args = cmdStr.split(' ');
+  const cmd = args[0].toLowerCase();
+  const val = parseInt(args[1], 10);
+
+  switch (cmd) {
+    case 'help':
+      logCmd('可用指令：');
+      logCmd('  money [數量] - 修改金幣');
+      logCmd('  en [數量]    - 修改活力');
+      logCmd('  ep [數量]    - 修改經驗');
+      logCmd('  beans [數量] - 增加所有豆子');
+      logCmd('  cups [數量]  - 修改外帶杯');
+      logCmd('  clear        - 清空面板');
+      break;
+
+    case 'money':
+    case 'lt':
+      if (isNaN(val)) return logCmd('錯誤：請輸入有效的數字');
+      g.lt = val;
+      ui();
+      logCmd(`金幣已修改為: ${g.lt}`);
+      break;
+
+    case 'en':
+      if (isNaN(val)) return logCmd('錯誤：請輸入有效的數字');
+      g.en = val;
+      ui();
+      logCmd(`活力已修改為: ${g.en}`);
+      break;
+
+    case 'ep':
+      if (isNaN(val)) return logCmd('錯誤：請輸入有效的數字');
+      let oldEp = g.ep;
+      g.ep = val;
+      let oldLv = g.lv;
+      if (g.ep >= 300) g.lv = 2;
+      else if (g.ep >= 100) g.lv = 1;
+      if (g.lv !== oldLv) levelUp(oldLv, g.lv);
+      ui();
+      logCmd(`EP 已從 ${oldEp} 修改為: ${g.ep}`);
+      break;
+
+    case 'beans':
+      if (isNaN(val)) return logCmd('錯誤：請輸入有效的數字');
+      g.D += val; g.E += val; g.F += val;
+      ui();
+      logCmd(`所有咖啡豆數量增加: ${val}g`);
+      break;
+
+    case 'cups':
+      if (isNaN(val)) return logCmd('錯誤：請輸入有效的數字');
+      g.c = val;
+      ui();
+      logCmd(`外帶杯已修改為: ${g.c}`);
+      break;
+
+    case 'clear':
+      document.getElementById('debug-log').innerHTML = '';
+      break;
+
+    default:
+      logCmd(`未知指令: "${cmd}"，輸入 "help" 查看指令清單。`);
+      break;
+  }
+}
+</script>
+
+</body>
+</html>
